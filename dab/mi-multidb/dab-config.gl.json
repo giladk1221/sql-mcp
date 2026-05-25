@@ -1,0 +1,24 @@
+{
+  "$schema": "https://github.com/Azure/data-api-builder/releases/latest/download/dab.draft.schema.json",
+  "data-source": {
+    "database-type": "mssql",
+    "connection-string": "@env('SQL_CONN_FINANCE');Database=GLDb",
+    "options": { "set-session-context": true }
+  },
+  "entities": {
+    "GLAccount": {
+      "source": { "object": "dbo.GLAccounts", "type": "table" },
+      "description": "GL — GLDb/Server B. READ-ONLY for sales roles (finance domain). Writer can read but CANNOT create/update/delete — that requires finance-partner.",
+      "permissions": [
+        {
+          "role": "sales-reader",
+          "actions": [
+            { "action": "read", "fields": { "exclude": ["InternalNotes"] } }
+          ]
+        },
+        { "role": "sales-writer",    "actions": ["read"] },
+        { "role": "finance-partner", "actions": ["read", "create", "update"] }
+      ]
+    }
+  }
+}

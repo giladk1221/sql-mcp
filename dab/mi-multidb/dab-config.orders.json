@@ -1,0 +1,19 @@
+{
+  "$schema": "https://github.com/Azure/data-api-builder/releases/latest/download/dab.draft.schema.json",
+  "data-source": {
+    "database-type": "mssql",
+    "connection-string": "@env('SQL_CONN_SALES');Database=OrdersDb",
+    "options": { "set-session-context": true }
+  },
+  "entities": {
+    "Order": {
+      "source": { "object": "dbo.Orders", "type": "table" },
+      "description": "Orders — OrdersDb/Server A. writer can read+create+update; delete needs sales-admin.",
+      "permissions": [
+        { "role": "sales-reader", "actions": ["read"] },
+        { "role": "sales-writer", "actions": ["read", "create", "update"] },
+        { "role": "sales-admin",  "actions": ["read", "create", "update", "delete"] }
+      ]
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://github.com/Azure/data-api-builder/releases/latest/download/dab.draft.schema.json",
+  "data-source": {
+    "database-type": "mssql",
+    "connection-string": "@env('SQL_CONN_FINANCE');Database=APDb",
+    "options": { "set-session-context": true }
+  },
+  "entities": {
+    "Vendor": {
+      "source": { "object": "dbo.Vendors", "type": "table" },
+      "description": "Vendors — APDb/Server B. READ-ONLY for sales roles. Writer cannot create/update/delete here (finance domain).",
+      "permissions": [
+        {
+          "role": "sales-reader",
+          "actions": [
+            { "action": "read", "fields": { "exclude": ["BankRouting", "BankAccount", "TaxId"] } }
+          ]
+        },
+        { "role": "sales-writer",    "actions": ["read"] },
+        { "role": "finance-partner", "actions": ["read", "create", "update"] }
+      ]
+    }
+  }
+}

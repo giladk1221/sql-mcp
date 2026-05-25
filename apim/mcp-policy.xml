@@ -1,0 +1,98 @@
+<!--
+  APIM policy for the Sales product (internal JWT flow).
+  Pattern Y: pass-through — APIM validates the user's Entra JWT and forwards
+  it unchanged. DAB sees the real user identity, RBAC applies per-user.
+
+  Placeholders __TENANT_ID__ and __AUDIENCE__ are replaced at deploy time.
+-->
+<policies>
+  <inbound>
+    <base />
+    <cors allow-credentials="false">
+      <allowed-origins><origin>*</origin></allowed-origins>
+      <allowed-methods><method>GET</method><method>POST</method><method>OPTIONS</method></allowed-methods>
+      <allowed-headers><header>*</header></allowed-headers>
+    </cors>
+
+    <!-- Validate user JWT issued by Entra ID for this API's audience -->
+    <validate-jwt header-name="Authorization" failed-validation-httpcode="401"
+                  failed-validation-error-message="Unauthorized"
+                  output-token-variable-name="jwt">
+      <openid-config url="https://login.microsoftonline.com/__TENANT_ID__/v2.0/.well-known/openid-configuration" />
+      <audiences>
+        <audience>__AUDIENCE__</audience>
+        <audience>__AUDIENCE_GUID__</audience>
+      </audiences>
+      <issuers>
+        <issuer>https://login.microsoftonline.com/__TENANT_ID__/v2.0</issuer>
+        <issuer>https://sts.windows.net/__TENANT_ID__/</issuer>
+      </issuers>
+      <required-claims>
+        <!-- Require an app role mapped to a DAB role (sales-reader / sales-writer) -->
+        <claim name="roles" match="any">
+          <value>sales-reader</value>
+          <value>sales-writer</value>
+        </claim>
+      </required-claims>
+    </validate-jwt>
+
+    <!-- Per-caller rate limit + monthly quota -->
+    <rate-limit-by-key calls="120" renewal-period="60"
+                       counter-key="@(context.Request.IpAddress)" />
+    <quota-by-key calls="100000" renewal-period="2592000"
+                  counter-key="@(context.Request.IpAddress)" />
+
+    <!-- Strip APIM-internal headers before forwarding -->
+    <set-header name="X-Forwarded-For" exists-action="override">
+      <value>@(context.Request.IpAddress)</value>
+    </set-header>
+    <set-header name="X-Apim-Request-Id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+
+    <!-- Auto-inject X-MS-API-ROLE from the JWT roles claim.
+         Priority: sales-admin > sales-writer > sales-reader > finance-partner > finance-analyst > authenticated.
+         Clients can still override by sending their own X-MS-API-ROLE header. -->
+    <set-variable name="dabRole" value="@{
+        var auth = context.Request.Headers.GetValueOrDefault("Authorization","");
+        var token = auth.StartsWith("Bearer ") ? auth.Substring(7) : auth;
+        var jwt = token.AsJwt();
+        var roles = (jwt != null && jwt.Claims.ContainsKey("roles")) ? string.Join(",", jwt.Claims["roles"]) : "";
+        return roles.Contains("sales-admin") ? "sales-admin"
+             : roles.Contains("sales-writer") ? "sales-writer"
+             : roles.Contains("sales-reader") ? "sales-reader"
+             : roles.Contains("finance-partner") ? "finance-partner"
+             : roles.Contains("finance-analyst") ? "finance-analyst"
+             : "authenticated";
+      }" />
+    <set-header name="X-MS-API-ROLE" exists-action="override">
+      <value>@((string)context.Variables["dabRole"])</value>
+    </set-header>
+  </inbound>
+
+  <backend>
+    <forward-request timeout="60" />
+  </backend>
+
+  <outbound>
+    <base />
+    <set-header name="X-Powered-By" exists-action="delete" />
+    <set-header name="Server" exists-action="delete" />
+  </outbound>
+
+  <on-error>
+    <base />
+    <set-header name="X-Apim-Request-Id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+    <!-- RFC 9728: tell the MCP client where to find the OAuth metadata.
+         VS Code reads this WWW-Authenticate on 401 and runs the OAuth flow. -->
+    <choose>
+      <when condition="@(context.Response != null && context.Response.StatusCode == 401)">
+        <set-header name="WWW-Authenticate" exists-action="override">
+          <value>Bearer resource_metadata="__PRM_URL__"</value>
+        </set-header>
+      </when>
+    </choose>
+  </on-error>
+</policies>

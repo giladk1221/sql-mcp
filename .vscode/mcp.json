@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "mi-multidb-mcp": {
+      "type": "http",
+      "url": "https://<your-apim-name>.azure-api.net/mi-multidb/mcp"
+    },
+    "obo-mcp": {
+      "type": "http",
+      "url": "https://<your-apim-name>.azure-api.net/obo/mcp"
+    }
+  }
+}

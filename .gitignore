@@ -1,0 +1,18 @@
+# Secrets / state - never commit these
+.entra-values
+.entra-values.*
+.last-outputs.json
+.deployment-name
+.deployment.log
+.deployment.pid
+
+# Build artifacts
+infra/main.json
+infra/private-env.json
+infra/main.parameters.json.backup-*
+
+# OS / tool junk
+.DS_Store
+.playwright-mcp/
+*.bak
+*.backup
